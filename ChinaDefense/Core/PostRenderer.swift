@@ -14,6 +14,19 @@ enum PostRenderer {
         return builder.finish()
     }
 
+    /// Chalkboard SE is bundled with iOS and gives posts a Comic Sans-like look.
+    static func postFont(size: CGFloat, bold: Bool, code: Bool, italic: Bool = false) -> Font {
+        if code {
+            var font = Font.system(size: size, design: .monospaced)
+            if bold { font = font.weight(.semibold) }
+            if italic { font = font.italic() }
+            return font
+        }
+        var font = Font.custom(bold ? "ChalkboardSE-Bold" : "ChalkboardSE-Regular", size: size)
+        if italic { font = font.italic() }
+        return font
+    }
+
     static func isImageURL(_ url: URL) -> Bool {
         let full = url.absoluteString.lowercased()
         if full.contains(";image") { return true }
@@ -480,10 +493,12 @@ enum PostRenderer {
             var size: CGFloat = style.isSmall ? 13 : 16
             if style.isHeader { size = 18 }
 
-            var font = Font.system(size: size, design: style.code ? .monospaced : .default)
-            if style.bold { font = font.weight(.semibold) }
-            if style.italic { font = font.italic() }
-            container.font = font
+            container.font = PostRenderer.postFont(
+                size: size,
+                bold: style.bold,
+                code: style.code,
+                italic: style.italic
+            )
 
             if let color = style.color {
                 container.foregroundColor = color
@@ -554,12 +569,13 @@ extension AttributedString {
         var copy = self
         for run in copy.runs {
             guard let size = run[PostRenderer.PostFontSizeAttribute.self] else { continue }
-            var font = Font.system(size: size * scale)
             let intent = run.inlinePresentationIntent ?? []
-            if intent.contains(.stronglyEmphasized) { font = font.weight(.semibold) }
-            if intent.contains(.emphasized) { font = font.italic() }
-            if intent.contains(.code) { font = .system(size: size * scale, design: .monospaced) }
-            copy[run.range].font = font
+            copy[run.range].font = PostRenderer.postFont(
+                size: size * scale,
+                bold: intent.contains(.stronglyEmphasized),
+                code: intent.contains(.code),
+                italic: intent.contains(.emphasized)
+            )
         }
         return copy
     }

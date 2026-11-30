@@ -51,7 +51,10 @@ struct BBCodeEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let textView = UITextView()
         textView.delegate = context.coordinator
-        textView.font = .preferredFont(forTextStyle: .body)
+        let base = UIFont(name: "ChalkboardSE-Regular", size: 17)
+            ?? UIFont.preferredFont(forTextStyle: .body)
+        textView.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base)
+        textView.adjustsFontForContentSizeCategory = true
         textView.textColor = .label
         textView.backgroundColor = .clear
         textView.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 12, right: 10)

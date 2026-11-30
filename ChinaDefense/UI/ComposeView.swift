@@ -145,7 +145,7 @@ struct ComposeView: View {
                     set: { model.subject = $0 }
                 ))
                 .textFieldStyle(.plain)
-                .font(.headline)
+                .font(.custom("ChalkboardSE-Bold", size: 19))
                 .padding(12)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -168,6 +168,7 @@ struct ComposeView: View {
                 .overlay(alignment: .topLeading) {
                     if model.message.isEmpty {
                         Text("Write your post…")
+                            .font(.custom("ChalkboardSE-Regular", size: 16))
                             .foregroundStyle(.tertiary)
                             .padding(.top, 20)
                             .padding(.leading, 15)
@@ -411,7 +412,7 @@ private struct PreviewSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if !subject.isEmpty {
                         Text(subject)
-                            .font(.headline)
+                            .font(.custom("ChalkboardSE-Bold", size: 17))
                     }
                     ForEach(Array(content.blocks.enumerated()), id: \.offset) { _, block in
                         switch block {

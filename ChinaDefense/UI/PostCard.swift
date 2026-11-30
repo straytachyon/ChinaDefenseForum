@@ -105,7 +105,7 @@ struct PostCard: View {
 
             if let subject = displaySubject {
                 Text(subject)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.custom("ChalkboardSE-Bold", size: 15))
                     .foregroundStyle(.primary)
                     .textSelection(.enabled)
             }
