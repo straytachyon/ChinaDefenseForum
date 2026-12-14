@@ -53,7 +53,14 @@ struct BBCodeEditor: UIViewRepresentable {
         textView.delegate = context.coordinator
         let base = UIFont(name: "ChalkboardSE-Regular", size: 17)
             ?? UIFont.preferredFont(forTextStyle: .body)
-        textView.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base)
+        var descriptor = base.fontDescriptor
+        if let kaiti = PostRenderer.kaitiUIFont(size: 17, bold: false) {
+            descriptor = descriptor.addingAttributes([
+                .cascadeList: [kaiti.fontDescriptor],
+            ])
+        }
+        let cascaded = UIFont(descriptor: descriptor, size: 17)
+        textView.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: cascaded)
         textView.adjustsFontForContentSizeCategory = true
         textView.textColor = .label
         textView.backgroundColor = .clear

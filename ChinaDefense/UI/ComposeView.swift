@@ -26,6 +26,7 @@ struct ComposeView: View {
 
     @State private var attachments: [AttachmentUpload] = []
     @State private var showFileImporter = false
+    @State private var attachmentDropTarget: UUID?
 
     init(mode: PostComposer.Mode, onPosted: @escaping (PostOutcome) -> Void = { _ in }) {
         self.mode = mode
@@ -145,7 +146,7 @@ struct ComposeView: View {
                     set: { model.subject = $0 }
                 ))
                 .textFieldStyle(.plain)
-                .font(.custom("ChalkboardSE-Bold", size: 19))
+                .font(subjectFont)
                 .padding(12)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -180,6 +181,10 @@ struct ComposeView: View {
                     VStack(spacing: 6) {
                         ForEach(attachments) { file in
                             HStack(spacing: 10) {
+                                Image(systemName: "line.3.horizontal")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
                                 Image(systemName: "doc.fill")
                                     .foregroundStyle(AppTheme.accent)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -205,7 +210,44 @@ struct ComposeView: View {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(Color(.secondarySystemGroupedBackground))
                             )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(
+                                        attachmentDropTarget == file.id ? AppTheme.accent : .clear,
+                                        lineWidth: 2
+                                    )
+                            )
+                            .draggable(file.id.uuidString)
+                            .dropDestination(for: String.self) { items, _ in
+                                guard let value = items.first,
+                                      let sourceID = UUID(uuidString: value),
+                                      let source = attachments.firstIndex(where: { $0.id == sourceID }),
+                                      let target = attachments.firstIndex(where: { $0.id == file.id }),
+                                      source != target else { return false }
+                                withAnimation(.easeInOut(duration: 0.18)) {
+                                    attachments.move(
+                                        fromOffsets: IndexSet(integer: source),
+                                        toOffset: target > source ? target + 1 : target
+                                    )
+                                }
+                                return true
+                            } isTargeted: { targeted in
+                                withAnimation(.easeInOut(duration: 0.12)) {
+                                    attachmentDropTarget = targeted ? file.id : nil
+                                }
+                            }
+                            .contextMenu {
+                                Button("Move Up") { moveAttachment(file, by: -1) }
+                                    .disabled(attachments.first?.id == file.id)
+                                Button("Move Down") { moveAttachment(file, by: 1) }
+                                    .disabled(attachments.last?.id == file.id)
+                            }
                         }
+
+                        Text("Drag a file by its handle to change the upload order.")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
 
@@ -370,11 +412,27 @@ struct ComposeView: View {
         imageURL = ""
     }
 
+    private var subjectFont: Font {
+        if model.subject.contains(where: PostRenderer.isCJK) {
+            return PostRenderer.font(kind: "kaiti", size: 19, bold: true, italic: false)
+        }
+        return .custom("ChalkboardSE-Bold", size: 19)
+    }
+
     private var canPost: Bool {
         guard model.form != nil, !model.isSubmitting else { return false }
         let hasBody = !model.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
         let hasSubject = !model.isNewTopic || !model.subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return hasBody && hasSubject
+    }
+
+    private func moveAttachment(_ file: AttachmentUpload, by offset: Int) {
+        guard let current = attachments.firstIndex(where: { $0.id == file.id }) else { return }
+        let target = current + offset
+        guard attachments.indices.contains(target) else { return }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            attachments.swapAt(current, target)
+        }
     }
 
     private func addFiles(_ urls: [URL]) {
@@ -411,8 +469,7 @@ private struct PreviewSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if !subject.isEmpty {
-                        Text(subject)
-                            .font(.custom("ChalkboardSE-Bold", size: 17))
+                        Text(PostRenderer.styledText(subject, size: 17, bold: true))
                     }
                     ForEach(Array(content.blocks.enumerated()), id: \.offset) { _, block in
                         switch block {

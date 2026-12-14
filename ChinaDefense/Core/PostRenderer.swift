@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Converts the HTML of a forum post into a theme-aware `AttributedString`.
 ///
@@ -14,6 +15,42 @@ enum PostRenderer {
         return builder.finish()
     }
 
+    struct PostFontKindAttribute: AttributedStringKey {
+        typealias Value = String
+        static let name = "postFontKind"
+    }
+
+    static func kaitiUIFont(size: CGFloat, bold: Bool) -> UIFont? {
+        let names = bold
+            ? ["STKaitiSC-Bold", "KaitiSC-Bold", "STKaiti-Bold", "Kaiti SC"]
+            : ["STKaitiSC-Regular", "KaitiSC-Regular", "STKaiti", "Kaiti SC"]
+        for name in names {
+            if let font = UIFont(name: name, size: size) { return font }
+        }
+        return nil
+    }
+
+    static func font(kind: String, size: CGFloat, bold: Bool, italic: Bool) -> Font {
+        switch kind {
+        case "mono":
+            var font = Font.system(size: size, design: .monospaced)
+            if bold { font = font.weight(.semibold) }
+            if italic { font = font.italic() }
+            return font
+        case "kaiti":
+            if let uiFont = kaitiUIFont(size: size, bold: bold) {
+                var font = Font.custom(uiFont.fontName, size: size)
+                if italic { font = font.italic() }
+                return font
+            }
+            fallthrough
+        default:
+            var font = Font.custom(bold ? "ChalkboardSE-Bold" : "ChalkboardSE-Regular", size: size)
+            if italic { font = font.italic() }
+            return font
+        }
+    }
+
     /// Chalkboard SE is bundled with iOS and gives posts a Comic Sans-like look.
     static func postFont(size: CGFloat, bold: Bool, code: Bool, italic: Bool = false) -> Font {
         if code {
@@ -25,6 +62,62 @@ enum PostRenderer {
         var font = Font.custom(bold ? "ChalkboardSE-Bold" : "ChalkboardSE-Regular", size: size)
         if italic { font = font.italic() }
         return font
+    }
+
+    static func isCJK(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x2FA1F:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    /// Splits runs so Chinese characters use Kaiti while Latin keeps Chalkboard SE.
+    static func applyKaiti(to text: AttributedString) -> AttributedString {
+        var output = AttributedString()
+        for run in text.runs {
+            let intent = run.inlinePresentationIntent ?? []
+            if intent.contains(.code) {
+                output += AttributedString(text[run.range])
+                continue
+            }
+            let size = run[PostFontSizeAttribute.self] ?? 16
+            let bold = intent.contains(.stronglyEmphasized)
+            let segment = AttributedString(text[run.range])
+
+            var chunk = ""
+            var chunkIsCJK: Bool?
+            func flush() {
+                guard !chunk.isEmpty else { return }
+                var piece = AttributedString(chunk)
+                piece.setAttributes(run.attributes)
+                if chunkIsCJK == true {
+                    piece.font = font(kind: "kaiti", size: size, bold: bold, italic: false)
+                    piece[PostFontKindAttribute.self] = "kaiti"
+                }
+                output += piece
+                chunk = ""
+            }
+            for character in segment.characters {
+                let cjk = isCJK(character)
+                if let current = chunkIsCJK, current != cjk { flush() }
+                chunk.append(character)
+                chunkIsCJK = cjk
+            }
+            flush()
+        }
+        return output
+    }
+
+    static func styledText(_ string: String, size: CGFloat, bold: Bool) -> AttributedString {
+        var base = AttributedString(string)
+        base.font = postFont(size: size, bold: bold, code: false)
+        base[PostFontSizeAttribute.self] = Double(size)
+        base[PostFontKindAttribute.self] = "chalkboard"
+        return applyKaiti(to: base)
     }
 
     static func isImageURL(_ url: URL) -> Bool {
@@ -403,14 +496,16 @@ enum PostRenderer {
                 } else if isQuote == bufferIsQuote {
                     buffer += piece
                 } else {
-                    blocks.append(bufferIsQuote ? .quote(buffer) : .text(buffer))
+                    let styled = PostRenderer.applyKaiti(to: buffer)
+                    blocks.append(bufferIsQuote ? .quote(styled) : .text(styled))
                     buffer = piece
                     bufferIsQuote = isQuote
                 }
             }
 
             if !buffer.characters.isEmpty {
-                blocks.append(bufferIsQuote ? .quote(buffer) : .text(buffer))
+                let styled = PostRenderer.applyKaiti(to: buffer)
+                blocks.append(bufferIsQuote ? .quote(styled) : .text(styled))
             }
             result = AttributedString()
         }
@@ -508,6 +603,7 @@ enum PostRenderer {
 
             container[PostFontSizeAttribute.self] = Double(size)
             container[QuoteDepthAttribute.self] = style.quoteDepth
+            container[PostFontKindAttribute.self] = style.code ? "mono" : "chalkboard"
 
             if let link = style.link {
                 container.link = link
@@ -570,10 +666,12 @@ extension AttributedString {
         for run in copy.runs {
             guard let size = run[PostRenderer.PostFontSizeAttribute.self] else { continue }
             let intent = run.inlinePresentationIntent ?? []
-            copy[run.range].font = PostRenderer.postFont(
+            let kind = run[PostRenderer.PostFontKindAttribute.self]
+                ?? (intent.contains(.code) ? "mono" : "chalkboard")
+            copy[run.range].font = PostRenderer.font(
+                kind: kind,
                 size: size * scale,
                 bold: intent.contains(.stronglyEmphasized),
-                code: intent.contains(.code),
                 italic: intent.contains(.emphasized)
             )
         }
