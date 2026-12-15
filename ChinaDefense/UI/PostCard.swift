@@ -332,29 +332,9 @@ struct PostImageGrid: View {
 
     private var viewerURLs: [URL] { gallery.isEmpty ? urls : gallery }
 
-    /// Adaptive columns squeeze a single picture into one narrow slot (left aligned).
-    /// Use explicit columns instead: 1 image spans the card, 3 go side by side.
-    private var columnCount: Int {
-        switch urls.count {
-        case 0, 1: return 1
-        case 2: return 2
-        case 3: return 3
-        default: return 2
-        }
-    }
-
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 8), count: columnCount)
-    }
-
-    private var imageHeight: CGFloat {
-        urls.count == 1 ? 230 : 140
-    }
-
     var body: some View {
-        Group {
-            if urls.count == 1, let url = urls.first {
-                // A lone attachment gets the full card width, sized by its own aspect.
+        VStack(spacing: 10) {
+            ForEach(urls, id: \.absoluteString) { url in
                 RemoteImage(url: url)
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -362,34 +342,11 @@ struct PostImageGrid: View {
                     .onTapGesture {
                         selection = GallerySelection(index: viewerURLs.firstIndex(of: url) ?? 0)
                     }
-            } else {
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(urls, id: \.absoluteString) { url in
-                        RemoteImage(url: url)
-                            .frame(height: imageHeight)
-                            .frame(maxWidth: .infinity)
-                            .background(Color(.tertiarySystemFill))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .onTapGesture {
-                                selection = GallerySelection(index: viewerURLs.firstIndex(of: url) ?? 0)
-                            }
-                    }
-                }
             }
         }
         .padding(.top, 2)
         .fullScreenCover(item: $selection) { selection in
             ImagePreview(urls: viewerURLs, startIndex: selection.index)
-        }
-    }
-
-    private func placeholder(symbol: String) -> some View {
-        ZStack {
-            Color(.tertiarySystemFill)
-            Image(systemName: symbol)
-                .font(.title3)
-                .foregroundStyle(.secondary)
         }
     }
 }
